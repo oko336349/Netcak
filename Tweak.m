@@ -166,6 +166,7 @@ static UIViewController *Top(void) {
         if ([s isKindOfClass:UIWindowScene.class])
             for (UIWindow *w in ((UIWindowScene *)s).windows)
                 if (w.isKeyWindow) win = w;
+    if (!win) win = UIApplication.sharedApplication.windows.firstObject;
     UIViewController *vc = win.rootViewController;
     while (vc.presentedViewController) vc = vc.presentedViewController;
     return vc;
@@ -599,23 +600,31 @@ static NSArray *Sections(void) {
 - (void)drag:(UIPanGestureRecognizer *)g { self.center = [g locationInView:self.superview]; }
 @end
 
-static void AddButton(void) {
+// يبقي الزر ظاهراً: يعيده إذا حُذف أو تبدلت النافذة، ويرفعه فوق أي واجهة
+static NTButton *ntButton;
+static void KeepButton(void) {
     UIWindow *w = Top().view.window;
-    if (!w) {   // التطبيق لم يجهز بعد
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ AddButton(); });
-        return;
+    if (w) {
+        if (!ntButton) {
+            NTButton *b = [NTButton buttonWithType:UIButtonTypeCustom];
+            b.frame = CGRectMake(20, 120, 52, 52);
+            b.backgroundColor = UIColor.systemBlueColor;
+            b.layer.cornerRadius = 26;
+            [b setTitle:@"NT" forState:UIControlStateNormal];
+            [b addTarget:b action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+            [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:b action:@selector(drag:)]];
+            ntButton = b;
+        }
+        if (ntButton.superview != w) [w addSubview:ntButton];
+        ntButton.hidden = NO;
+        ntButton.alpha = 1;
+        ntButton.layer.zPosition = 9999;
+        [w bringSubviewToFront:ntButton];
+        if (!CGRectContainsPoint(w.bounds, ntButton.center)) ntButton.center = CGPointMake(46, 146);
     }
-    NTButton *b = [NTButton buttonWithType:UIButtonTypeCustom];
-    b.frame = CGRectMake(20, 120, 52, 52);
-    b.backgroundColor = UIColor.systemBlueColor;
-    b.layer.cornerRadius = 26;
-    b.layer.zPosition = 9999;
-    [b setTitle:@"NT" forState:UIControlStateNormal];
-    [b addTarget:b action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
-    [b addGestureRecognizer:[[UIPanGestureRecognizer alloc] initWithTarget:b action:@selector(drag:)]];
-    [w addSubview:b];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ KeepButton(); });
 }
 
 __attribute__((constructor)) static void NTInit(void) {
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ AddButton(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ KeepButton(); });
 }
